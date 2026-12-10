@@ -1,14 +1,17 @@
 services:
   api:
-    build: ./backend
-    image: screentime-api
-    container_name: screentime-api
+    build: .
+    image: screentime
+    container_name: screentime
     restart: unless-stopped
     ports:
-      - "5080:5080"
+      # Hemma (start.sh): nåbar från hela nätet på 5080.
+      # På servern sätter .env BIND=127.0.0.1 och en egen HOST_PORT, så att bara Caddy/nginx når den.
+      - "${BIND:-0.0.0.0}:${HOST_PORT:-5080}:5080"
     environment:
-      # Läses från .env (skapas av start.sh). Tom nyckel = AI-koll avstängd.
+      # Från .env. Tom nyckel = AI-koll avstängd.
       ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY:-}
+      TRUST_PROXY: ${TRUST_PROXY:-false}
     volumes:
       - screentime-data:/app/data
 

@@ -1,4 +1,5 @@
 using System.Text.Json.Serialization;
+using Microsoft.AspNetCore.HttpOverrides;
 using System.Threading.RateLimiting;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
 using Microsoft.AspNetCore.Identity;
@@ -67,15 +68,51 @@ using (var scope = app.Services.CreateScope())
     scope.ServiceProvider.GetRequiredService<AppDb>().Database.EnsureCreated();
 }
 
+// Bakom Caddy/nginx på servern: lita på X-Forwarded-For så att rate limiting ser klientens riktiga IP.
+// Sätts bara på servern (TRUST_PROXY=true), där containern bara nås via proxyn på 127.0.0.1.
+if (builder.Configuration.GetValue<bool>("TRUST_PROXY"))
+{
+    var fwd = new ForwardedHeadersOptions
+    {
+        ForwardedHeaders = ForwardedHeaders.XForwardedFor | ForwardedHeaders.XForwardedProto,
+    };
+    fwd.KnownNetworks.Clear(); // proxyn ansluter via Dockers interna nät, vars adress inte är känd i förväg
+    fwd.KnownProxies.Clear();
+    app.UseForwardedHeaders(fwd);
+}
+
+// Webbversionen av appen (Expo-exporten) ligger i wwwroot och serveras från samma adress som API:t.
+app.UseDefaultFiles();
+app.UseStaticFiles(new StaticFileOptions
+{
+    OnPrepareResponse = ctx =>
+    {
+        // Filer under _expo/ har hash i namnet och kan cachas länge; index.html ska alltid hämtas på nytt.
+        var path = ctx.Context.Request.Path.Value ?? "";
+        ctx.Context.Response.Headers.CacheControl = path.StartsWith("/_expo/")
+            ? "public, max-age=31536000, immutable"
+            : "no-cache";
+    },
+});
+
 app.UseCors();
 app.UseRateLimiter();
 app.UseAuthentication();
 app.UseAuthorization();
+
+app.MapGet("/healthz", () => Results.Ok("ok"));
 
 var api = app.MapGroup("/api");
 api.MapGet("/config", (PhotoVerificationService verifier) => new { aiEnabled = verifier.IsConfigured });
 api.MapAuth();
 api.MapFamily();
 api.MapChores();
+api.MapFallback(() => Results.NotFound()); // okända /api-vägar ska inte få appens index.html
+
+// Alla andra vägar (t.ex. /parent/family vid omladdning) går till webbappen, som sköter routingen själv.
+if (File.Exists(Path.Combine(app.Environment.WebRootPath ?? "", "index.html")))
+{
+    app.MapFallbackToFile("index.html");
+}
 
 app.Run();

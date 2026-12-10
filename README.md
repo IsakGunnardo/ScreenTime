@@ -30,6 +30,27 @@ Skriptet:
 
 Datan (databas, foton, signeringsnyckel) ligger i Docker-volymen `screentime-data` och överlever omstarter och ombyggen.
 
+## Driftsättning på servern (HostUp)
+
+Appen körs som en container där backend-delen också serverar **webbversionen av appen**. På `https://skarmtid.familjplaneringen.se` fungerar den direkt i mobilens webbläsare, utan Expo Go. Lägg den på hemskärmen via *Dela → Lägg till på hemskärmen*. Kameran fungerar via webbläsaren.
+
+### Engångsinstallation
+
+1. **DNS:** lägg till en A-post `skarmtid` → serverns IP hos den som har `familjplaneringen.se`.
+2. **På servern** (som root):
+   ```bash
+   git clone https://github.com/IsakGunnardo/ScreenTime.git ~/ScreenTime
+   cd ~/ScreenTime && scripts/server-setup.sh
+   ```
+   Skriptet frågar efter Anthropic-nyckeln, väljer en ledig port, lägger in domänen i Caddy (eller nginx och certbot) med backup och validering, bygger och startar appen och kontrollerar DNS. Sist kan det skapa en SSH-nyckel för automatisk deploy, och skriver då ut värdena som ska in som secrets på GitHub.
+3. **På GitHub:** *Settings → Secrets and variables → Actions*: lägg in `DEPLOY_HOST`, `DEPLOY_USER`, `DEPLOY_PORT`, `DEPLOY_KNOWN_HOSTS` och `DEPLOY_SSH_KEY` från skriptets utskrift.
+
+### Därefter
+
+Varje push till `main` byggs och kontrolleras av GitHub Actions (typkontroll, webbexport, `dotnet build`) och driftsätts sedan automatiskt via `scripts/deploy.sh`. Deploynyckeln får bara köra det skriptet. För att uppdatera för hand: `cd ~/ScreenTime && scripts/deploy.sh`.
+
+Datan ligger i Docker-volymen `screentime_screentime-data` på servern. `.env` på servern rörs aldrig av deploy.
+
 ## Manuell start (utan Docker)
 
 ### 1. Backend

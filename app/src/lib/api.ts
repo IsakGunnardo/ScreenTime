@@ -11,6 +11,11 @@ import type {
 function resolveBaseUrl(): string {
   const fromEnv = process.env.EXPO_PUBLIC_API_URL;
   if (fromEnv) return fromEnv.replace(/\/$/, '');
+  // Webbversionen serveras av backend själv (t.ex. https://skarmtid.familjplaneringen.se): samma adress.
+  // Undantag: Expos utvecklingsserver på port 8081 — då ligger backend på 5080.
+  if (Platform.OS === 'web' && typeof window !== 'undefined' && window.location.port !== '8081') {
+    return window.location.origin;
+  }
   const host = Constants.expoConfig?.hostUri?.split(':')[0];
   if (host) return `http://${host}:5080`;
   return Platform.OS === 'android' ? 'http://10.0.2.2:5080' : 'http://localhost:5080';
