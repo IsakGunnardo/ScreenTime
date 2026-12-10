@@ -84,6 +84,12 @@ public static class FamilyEndpoints
             {
                 await db.Ledger.Where(l => l.ChildId == id).ExecuteDeleteAsync();
                 await db.ChoreInstances.Where(i => i.ChildId == id).ExecuteDeleteAsync();
+                // Uppdrag som bara gällde det här barnet ska inte plötsligt gälla alla: arkivera dem.
+                foreach (var chore in await db.Chores.Where(c => c.FamilyId == fid).ToListAsync())
+                {
+                    if (!chore.ChildIds.Remove(id)) continue;
+                    if (chore.ChildIds.Count == 0) chore.IsActive = false;
+                }
                 db.Children.Remove(child);
                 await db.SaveChangesAsync();
                 await tx.CommitAsync();

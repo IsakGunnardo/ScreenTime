@@ -45,8 +45,14 @@ public class Chore
     public int Coins { get; set; }
     public bool RequiresPhoto { get; set; }
 
-    /// <summary>Nyckel till en fördefinierad AI-verifieringsmall (se VerificationTemplates). Null = ingen AI.</summary>
+    /// <summary>Nyckel till en AI-verifieringsmall (se VerificationTemplates). Null = ingen AI.</summary>
     public string? AiCheckKey { get; set; }
+
+    /// <summary>Borttagna uppdrag arkiveras (gamla uppdrag och saldo pekar fortfarande på dem).</summary>
+    public bool IsActive { get; set; } = true;
+
+    /// <summary>Vilka barn uppdraget gäller. Tom lista = alla barn i familjen.</summary>
+    public List<Guid> ChildIds { get; set; } = [];
 }
 
 public enum ChoreStatus

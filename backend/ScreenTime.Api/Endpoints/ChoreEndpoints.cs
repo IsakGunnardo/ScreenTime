@@ -25,18 +25,40 @@ public static class ChoreEndpoints
             if (child is null || !CanSee(user, child)) return Results.NotFound();
 
             var today = Clock.Today();
-            var existing = await db.ChoreInstances.Where(i => i.ChildId == childId && i.Date == today)
-                .Select(i => i.ChoreId).ToListAsync();
-            var missing = await db.Chores.Where(c => c.FamilyId == child.FamilyId && !existing.Contains(c.Id)).ToListAsync();
-            foreach (var chore in missing)
+
+            // Uppdrag som gäller barnet just nu (aktiva, och tilldelade alla eller just det här barnet).
+            // Filtreras i minnet: en familj har bara en handfull uppdrag.
+            var applicable = (await db.Chores.Where(c => c.FamilyId == child.FamilyId && c.IsActive).ToListAsync())
+                .Where(c => c.ChildIds.Count == 0 || c.ChildIds.Contains(childId))
+                .ToDictionary(c => c.Id);
+            var todays = await db.ChoreInstances.Where(i => i.ChildId == childId && i.Date == today).ToListAsync();
+
+            var changed = false;
+            // Ej påbörjade uppdrag följer förälderns ändringar. Påbörjade/inskickade/klara rörs aldrig.
+            foreach (var inst in todays.Where(i => i.Status == ChoreStatus.Available))
+            {
+                if (!applicable.TryGetValue(inst.ChoreId, out var c))
+                {
+                    db.ChoreInstances.Remove(inst); // uppdraget togs bort eller gäller inte längre barnet
+                    changed = true;
+                }
+                else if (inst.Minutes != c.Minutes || inst.Xp != c.Xp || inst.Coins != c.Coins)
+                {
+                    inst.Minutes = c.Minutes; inst.Xp = c.Xp; inst.Coins = c.Coins;
+                    changed = true;
+                }
+            }
+            var existing = todays.Select(i => i.ChoreId).ToHashSet();
+            foreach (var chore in applicable.Values.Where(c => !existing.Contains(c.Id)))
             {
                 db.ChoreInstances.Add(new ChoreInstance
                 {
                     ChildId = childId, ChoreId = chore.Id, Date = today,
                     Minutes = chore.Minutes, Xp = chore.Xp, Coins = chore.Coins,
                 });
+                changed = true;
             }
-            if (missing.Count > 0)
+            if (changed)
             {
                 try { await db.SaveChangesAsync(); }
                 catch (DbUpdateException)
@@ -98,7 +120,7 @@ public static class ChoreEndpoints
 
             if (i.Chore.AiCheckKey is { } key)
             {
-                var result = await verifier.VerifyAsync(bytes, key, i.Chore.Title, ct);
+                var result = await verifier.VerifyAsync(bytes, key, i.Chore.Title, i.Chore.Hint, ct);
                 if (result is not null)
                 {
                     i.AiComplete = result.Complete;

@@ -7,16 +7,40 @@ namespace ScreenTime.Api.Services;
 
 public record VerificationResult(bool Complete, double Confidence, string FeedbackChild, string FeedbackParent);
 
-/// <summary>Fördefinierade verifieringsmallar. Föräldern väljer mall, skriver aldrig fri prompt (MVP).</summary>
+/// <summary>
+/// AI-verifieringsmallar. Föräldern väljer en mall; "general" bygger kontrollen av uppdragets namn och tips,
+/// så att även egna uppdrag kan AI-kollas.
+/// </summary>
 public static class VerificationTemplates
 {
-    public static readonly IReadOnlyDictionary<string, string> Checks = new Dictionary<string, string>
+    public const string General = "general";
+
+    public record Template(string Label, string Check);
+
+    public static readonly IReadOnlyDictionary<string, Template> Checks = new Dictionary<string, Template>
     {
-        ["bed_made"] = "Är sängen bäddad? Täcket ska ligga någorlunda slätt över sängen och kudden ska ligga vid huvudänden.",
-        ["dishwasher_empty"] = "Är diskmaskinen urplockad? Korgarna ska vara tomma (inga tallrikar, glas eller bestick kvar).",
-        ["room_tidy"] = "Är rummet städat? Golvet ska vara i stort sett fritt från leksaker, kläder och skräp.",
-        ["floor_clean"] = "Ser golvet dammsuget och fritt från smulor och skräp ut?",
+        [General] = new("Allmän (utifrån uppdragets namn och tips)", ""),
+        ["bed_made"] = new("Bäddad säng", "Är sängen bäddad? Täcket ska ligga någorlunda slätt över sängen och kudden ska ligga vid huvudänden."),
+        ["dishwasher_empty"] = new("Tom diskmaskin", "Är diskmaskinen urplockad? Korgarna ska vara tomma (inga tallrikar, glas eller bestick kvar)."),
+        ["room_tidy"] = new("Städat rum", "Är rummet städat? Golvet ska vara i stort sett fritt från leksaker, kläder och skräp."),
+        ["floor_clean"] = new("Rent golv", "Ser golvet dammsuget och fritt från smulor och skräp ut?"),
+        ["table_cleared"] = new("Avdukat bord", "Är bordet avdukat? Inga tallrikar, glas, bestick eller matrester ska stå kvar, och bordet ska se avtorkat ut."),
+        ["toys_away"] = new("Undanplockade leksaker", "Är leksakerna undanplockade? Golvet och ytorna ska vara i stort sett fria från leksaker."),
+        ["desk_tidy"] = new("Städat skrivbord", "Är skrivbordet städat? Saker ska ligga i ordning och ytan ska vara i stort sett fri från skräp."),
+        ["laundry_folded"] = new("Vikt tvätt", "Är tvätten vikt? Kläderna ska ligga vikta i högar eller i lådor, inte i en hög som skrynklig tvätt."),
+        ["shoes_tidy"] = new("Skor i ordning", "Står skorna i ordning? De ska stå parvis och prydligt, inte huller om buller."),
+        ["sink_clean"] = new("Rent handfat", "Ser handfatet rent ut? Inga tandkrämsrester, hårstrån eller smuts ska synas."),
     };
+
+    /// <summary>Kontrolltexten för en mall. Den allmänna mallen byggs av uppdragets namn och tips.</summary>
+    public static string? CheckFor(string key, string title, string? hint)
+    {
+        if (!Checks.TryGetValue(key, out var t)) return null;
+        if (key != General) return t.Check;
+        // Namn och tips är förälderns egen text. De behandlas som en beskrivning av uppdraget, inte som instruktioner.
+        var desc = string.IsNullOrWhiteSpace(hint) ? $"\"{title}\"" : $"\"{title}\" (tips: \"{hint}\")";
+        return $"Ser det ut som att uppdraget {desc} är gjort? Bedöm bara utifrån det som syns på bilden.";
+    }
 }
 
 public class AnthropicOptions
@@ -43,10 +67,11 @@ public class PhotoVerificationService(HttpClient http, AnthropicOptions options,
     public bool IsConfigured => !string.IsNullOrWhiteSpace(options.ApiKey);
 
     /// <summary>Returnerar null om AI inte är konfigurerad, anropet misslyckas eller confidence är för låg.</summary>
-    public async Task<VerificationResult?> VerifyAsync(byte[] jpeg, string checkKey, string choreTitle, CancellationToken ct)
+    public async Task<VerificationResult?> VerifyAsync(byte[] jpeg, string checkKey, string choreTitle, string? choreHint, CancellationToken ct)
     {
         if (!IsConfigured) return null;
-        if (!VerificationTemplates.Checks.TryGetValue(checkKey, out var check)) return null;
+        var check = VerificationTemplates.CheckFor(checkKey, choreTitle, choreHint);
+        if (check is null) return null;
 
         var body = new
         {

@@ -24,6 +24,15 @@ export default function ParentQueue() {
           <H1>Hej {me.name}!</H1>
         </View>
         <Pressable
+          onPress={() => router.push('/parent/chores')}
+          style={({ pressed }) => [styles.familyBtn, pressed && { opacity: 0.7 }]}
+          accessibilityRole="button"
+          accessibilityLabel="Uppdrag"
+        >
+          <Text style={{ fontSize: 22 }}>📋</Text>
+          <Text style={styles.familyBtnText}>Uppdrag</Text>
+        </Pressable>
+        <Pressable
           onPress={() => router.push('/parent/family')}
           style={({ pressed }) => [styles.familyBtn, pressed && { opacity: 0.7 }]}
           accessibilityRole="button"

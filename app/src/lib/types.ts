@@ -70,3 +70,41 @@ export interface QueueItem {
   childAvatar: string;
   chore: Chore;
 }
+
+export interface ChoreTemplate {
+  id: string;
+  title: string;
+  emoji: string;
+  hint?: string;
+  minutes: number;
+  xp: number;
+  coins: number;
+  requiresPhoto: boolean;
+  aiCheck?: string;
+  childIds: string[];
+}
+
+export interface ChoreSuggestion {
+  category: string;
+  title: string;
+  emoji: string;
+  minutes: number;
+  requiresPhoto: boolean;
+  aiCheck?: string;
+  hint?: string;
+}
+
+export interface AiCheckOption {
+  key: string;
+  label: string;
+}
+
+export interface SaveChore {
+  title: string;
+  emoji: string;
+  hint?: string;
+  minutes: number;
+  requiresPhoto: boolean;
+  aiCheck?: string;
+  childIds: string[];
+}

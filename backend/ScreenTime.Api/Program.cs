@@ -65,7 +65,9 @@ Directory.CreateDirectory(Path.Combine(app.Environment.ContentRootPath, "data"))
 using (var scope = app.Services.CreateScope())
 {
     // Dev: byt till migrations innan produktion. Ändras modellen: radera data/screentime.db.
-    scope.ServiceProvider.GetRequiredService<AppDb>().Database.EnsureCreated();
+    var db = scope.ServiceProvider.GetRequiredService<AppDb>();
+    db.Database.EnsureCreated();
+    SchemaUpgrade.Run(db);
 }
 
 // Bakom Caddy/nginx på servern: lita på X-Forwarded-For så att rate limiting ser klientens riktiga IP.
@@ -107,6 +109,7 @@ api.MapGet("/config", (PhotoVerificationService verifier) => new { aiEnabled = v
 api.MapAuth();
 api.MapFamily();
 api.MapChores();
+api.MapChoreAdmin();
 api.MapFallback(() => Results.NotFound()); // okända /api-vägar ska inte få appens index.html
 
 // Alla andra vägar (t.ex. /parent/family vid omladdning) går till webbappen, som sköter routingen själv.

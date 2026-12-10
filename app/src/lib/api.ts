@@ -1,7 +1,8 @@
 import Constants from 'expo-constants';
 import { Platform } from 'react-native';
 import type {
-  AuthResponse, ChildSummary, Chore, FamilyKid, Me, QueueItem, TodayResponse,
+  AiCheckOption, AuthResponse, ChildSummary, Chore, ChoreSuggestion, ChoreTemplate, FamilyKid, Me, QueueItem,
+  SaveChore, TodayResponse,
 } from './types';
 
 /**
@@ -100,6 +101,14 @@ export const api = {
   updateChild: (childId: string, b: { name: string; avatar: string; color: string; pin?: string }) =>
     send<ChildSummary>('PUT', `/api/family/children/${childId}`, b),
   deleteChild: (childId: string) => request<void>(`/api/family/children/${childId}`, { method: 'DELETE' }),
+
+  // Förälder: uppdragsmallar
+  choreTemplates: () => request<ChoreTemplate[]>('/api/family/chores'),
+  choreSuggestions: () => request<ChoreSuggestion[]>('/api/family/chore-suggestions'),
+  aiChecks: () => request<AiCheckOption[]>('/api/family/ai-checks'),
+  addChore: (b: SaveChore) => post<ChoreTemplate>('/api/family/chores', b),
+  updateChore: (id: string, b: SaveChore) => send<ChoreTemplate>('PUT', `/api/family/chores/${id}`, b),
+  deleteChore: (id: string) => request<void>(`/api/family/chores/${id}`, { method: 'DELETE' }),
 
   // Uppdrag
   config: () => request<{ aiEnabled: boolean }>('/api/config'),
