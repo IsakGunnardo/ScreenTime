@@ -65,7 +65,30 @@ fi
 # ---------- 3. Omvänd proxy ----------
 say "Omvänd proxy"
 STAMP="$(date +%Y%m%d-%H%M%S)"
-if systemctl is-active --quiet caddy 2>/dev/null && [ -f /etc/caddy/Caddyfile ]; then
+PROXY_DIR="${PROXY_DIR:-/opt/proxy}"
+PROXY_RELOAD=""
+if [ -d "$PROXY_DIR/sites" ] && docker ps --format '{{.Names}}' | grep -qx caddy; then
+  # Caddy i Docker (/opt/proxy): apparna ansluter till nätverket "web" och nås via containernamn.
+  if [ ! -f docker-compose.override.yml ]; then
+    printf '%s\n' \
+      'services:' \
+      '  api:' \
+      '    networks: [default, web]' \
+      'networks:' \
+      '  web:' \
+      '    external: true' > docker-compose.override.yml
+    echo "Skapade docker-compose.override.yml (ansluter till nätverket web)."
+  fi
+  SITE="$PROXY_DIR/sites/skarmtid.caddy"
+  if [ -f "$SITE" ]; then
+    echo "Caddy: $SITE finns redan, rörs inte."
+  else
+    printf '# ScreenTime (skärmtidsappen), tillagd av scripts/server-setup.sh %s\n%s {\n\tencode zstd gzip\n\treverse_proxy screentime:5080\n}\n' \
+      "$STAMP" "$DOMAIN" > "$SITE"
+    echo "Caddy: skapade $SITE"
+  fi
+  PROXY_RELOAD=1
+elif systemctl is-active --quiet caddy 2>/dev/null && [ -f /etc/caddy/Caddyfile ]; then
   CF=/etc/caddy/Caddyfile
   if grep -qE "^[[:space:]]*${DOMAIN//./\\.}[[:space:]]*\{" "$CF"; then
     echo "Caddy: $DOMAIN finns redan i $CF, rörs inte."
@@ -132,6 +155,14 @@ fi
 say "Bygger och startar ScreenTime"
 chmod +x scripts/*.sh start.sh stop.sh 2>/dev/null || true
 DEPLOY_BRANCH="$(git rev-parse --abbrev-ref HEAD)" scripts/deploy.sh
+if [ -n "$PROXY_RELOAD" ]; then
+  # Laddas om först nu, när containern är ansluten till nätverket web.
+  if (cd "$PROXY_DIR" && docker compose exec -T caddy caddy reload --config /etc/caddy/Caddyfile) >/dev/null 2>&1; then
+    echo "Caddy omladdad. HTTPS ordnas automatiskt när DNS pekar rätt."
+  else
+    warn "Kunde inte ladda om Caddy. Kör: cd $PROXY_DIR && docker compose exec caddy caddy reload --config /etc/caddy/Caddyfile"
+  fi
+fi
 
 # ---------- 5. Automatisk deploy från GitHub ----------
 say "Automatisk deploy från GitHub"
