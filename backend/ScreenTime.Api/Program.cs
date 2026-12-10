@@ -76,7 +76,7 @@ if (builder.Configuration.GetValue<bool>("TRUST_PROXY"))
     {
         ForwardedHeaders = ForwardedHeaders.XForwardedFor | ForwardedHeaders.XForwardedProto,
     };
-    fwd.KnownNetworks.Clear(); // proxyn ansluter via Dockers interna nät, vars adress inte är känd i förväg
+    fwd.KnownIPNetworks.Clear(); // proxyn ansluter via Dockers interna nät, vars adress inte är känd i förväg
     fwd.KnownProxies.Clear();
     app.UseForwardedHeaders(fwd);
 }
